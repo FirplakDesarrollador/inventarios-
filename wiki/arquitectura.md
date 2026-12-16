@@ -7,13 +7,13 @@ Aplicación Next.js (carpeta `src/`) desplegada en Vercel, con datos en Supabase
 | Fuente | Qué trae | Cómo se lee |
 | --- | --- | --- |
 | SharePoint, sitio InvCiclicos ("FPK Costos e Inventarios") | Excel de conteo cíclico de cada bodega | Microsoft Graph, app "Inventarios" en Entra ID (solo lectura) — `src/lib/graph/` |
-| SAP Business One | Entradas y salidas de mercancía (conceptos EAI, SAI, SCA, …) | API interna FastAPI expuesta por un túnel de Cloudflare (`API_SAP_URL`), solo consultas — `src/lib/sap/api.ts` |
+| SAP Business One | Entradas y salidas de mercancía (conceptos EAI, SAI, SCA, …) | Reporting API de Firplak (`REPORTING_API_URL`, Bearer `REPORTING_API_TOKEN`, la misma de Estados Financieros), ruta `GET /api/v1/movimientos-mercancia` — `src/lib/sap/api.ts`. La API lee `Planos_Symphony.dbo.Informe_movimientos_mercancia`, que llena desde SAP el SP `sp_Actualizar_Informe_movimientos_mercancia` (cada hora de 5:30 a 20:30, últimos 45 días; completa el domingo 3:30, desde 2025-01-01). Script: `sql/movimientos-mercancia/`. |
 
 ## Sincronizaciones (crons de Vercel, `vercel.json`)
 
 | Ruta | Hora (UTC) | Qué hace |
 | --- | --- | --- |
-| `/api/cron/sync-movimientos` | 11:00 (6:00 a. m. Colombia) | Trae de SAP los movimientos de los **últimos 7 días** y los guarda en `movimientos_mercancia` (upsert por tipo + DocEntry + línea). Acepta `?desde=AAAA-MM-DD&hasta=AAAA-MM-DD` para recuperar rangos. |
+| `/api/cron/sync-movimientos` | 11:00 (6:00 a. m. Colombia) | Trae de la Reporting API los movimientos de los **últimos 7 días** (páginas de 1.000) y los guarda en `movimientos_mercancia` (upsert por tipo + DocEntry + línea). Acepta `?desde=AAAA-MM-DD&hasta=AAAA-MM-DD` (máximo 400 días) para recuperar rangos y `?dry=1`. |
 | `/api/cron/sync-conteos` | 11:30 | Lista los Excel de cada bodega, relee solo los que cambiaron (o los leídos con una versión anterior del lector) y reemplaza sus filas en `conteos_ciclicos`. Acepta `?bodega=MP-02`, `?forzar=1` y `?dry=1`. Tiene un presupuesto de 240 s: lo que no alcanza queda para la siguiente ejecución. |
 
 Ambas piden el encabezado `Authorization: Bearer <CRON_SECRET>`.

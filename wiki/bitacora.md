@@ -4,6 +4,30 @@ Una entrada por cambio o hallazgo, la más reciente arriba.
 
 ---
 
+## 2026-12-16 · SAP por la Reporting API (como Estados Financieros)
+
+**Solicitud:** dejar de usar la API FastAPI del túnel de Cloudflare (caída desde el 9-nov) y traer los
+movimientos de SAP como la app de Estados Financieros: tabla en Planos_Symphony + job + Reporting API.
+
+### Cambios
+
+| Tema | Qué se hizo | Archivos |
+| --- | --- | --- |
+| SQL (Planos_Symphony) | Tabla `Informe_movimientos_mercancia` (llave tipo + DocEntry + LineNum), SP `sp_Actualizar_Informe_movimientos_mercancia` con el mismo query de entradas/salidas de la API FastAPI (incremental 45 días, completa desde 2025-01-01), jobs (cada hora 5:30–20:30 y domingo 3:30) y `GRANT SELECT` para el usuario de la API. | `sql/movimientos-mercancia/01_informe_movimientos_mercancia.sql` |
+| Reporting API | Ruta `GET /api/v1/movimientos-mercancia` (`fechaDesde`, `fechaHasta`, `tipo`, `bodega`, paginada). Rama `proyecto/movimientos-inventario` del repo reporting-api; paquete `reporting-api-movimientos-mercancia-20261216.zip`. | repo reporting-api |
+| App | El cliente usa `REPORTING_API_URL`/`REPORTING_API_TOKEN` y pagina; `sync-movimientos` ya no parte en tramos de 31 días (límite de Cloudflare). Se quitan `API_SAP_URL`/`API_SAP_KEY`. | `src/lib/sap/api.ts`, `src/app/api/cron/sync-movimientos/route.ts`, `.env.example` |
+
+Verificación: TypeScript y ESLint sin errores en la app; la API compila y la ruta responde 401 sin token y
+400 con parámetros inválidos (prueba local sin SQL Server).
+
+### Pendiente
+
+- Ejecutar el SQL en Planos_Symphony (primera carga completa, validación, jobs, permiso).
+- Instalar el ZIP en el servidor de la API y reiniciar el servicio.
+- Poner `REPORTING_API_URL` y `REPORTING_API_TOKEN` en Vercel, desplegar y correr
+  `sync-movimientos?desde=2026-11-08&hasta=<hoy>` para llenar el hueco.
+
+---
 ## 2026-12-16 · MP-01 seguía sin noviembre
 
 - Causa: el código nuevo ya estaba, pero el archivo de noviembre no se había sincronizado (en la base
