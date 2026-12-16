@@ -34,9 +34,15 @@ export function TablaAjustes({
 }) {
   const conExcel = filas.filter((f) => f.origen !== "solo_sap");
   const soloSap = filas.filter((f) => f.origen === "solo_sap");
-  const suma = (k: keyof FilaComparativo, rows = conExcel) => rows.reduce((s, f) => s + (Number(f[k]) || 0), 0);
+  // signo: 1 suma solo los positivos (sobrantes / entradas), -1 solo los negativos (faltantes / salidas).
+  const suma = (k: keyof FilaComparativo, signo: 0 | 1 | -1 = 0) =>
+    conExcel.reduce((s, f) => {
+      const v = Number(f[k]) || 0;
+      return s + (signo === 0 || Math.sign(v) === signo ? v : 0);
+    }, 0);
   const totalValorSap = suma("valorSap");
   const totalVariacion = suma("variacionCosto");
+  const pie = "bg-white px-3 py-1.5 whitespace-nowrap tabular-nums";
 
   return (
     <Seccion
@@ -88,9 +94,22 @@ export function TablaAjustes({
                 );
               })}
             </tbody>
-            <tfoot>
-              <tr className="sticky bottom-0 bg-white text-right font-semibold">
-                <td className={`${td} text-left`}>Total</td>
+            <tfoot className="sticky bottom-0">
+              {([
+                [1, "Total sobrante (+)", "text-emerald-700"],
+                [-1, "Total faltante (−)", "text-red-700"],
+              ] as const).map(([signo, etiqueta, color]) => (
+                <tr key={signo} className={`border-t border-line text-right text-xs ${color}`}>
+                  <td className={`${pie} text-left font-medium`}>{etiqueta}</td>
+                  <td className={pie}>{fmtNumero(suma("diferencia", signo))}</td>
+                  <td className={pie}>{fmtPesosDec(suma("diferenciaValorizada", signo))}</td>
+                  <td className={pie}>{fmtNumero(suma("cantidadSap", signo))}</td>
+                  <td className={pie}>{fmtPesosDec(suma("valorSap", signo))}</td>
+                  <td className={pie} colSpan={5} />
+                </tr>
+              ))}
+              <tr className="border-t border-line bg-white text-right font-semibold">
+                <td className={`${td} text-left`}>Total neto</td>
                 <td className={td}>{fmtNumero(suma("diferencia"))}</td>
                 <td className={td}>{fmtPesosDec(suma("diferenciaValorizada"))}</td>
                 <td className={td}>{fmtNumero(suma("cantidadSap"))}</td>

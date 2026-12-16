@@ -1,13 +1,23 @@
 import { NextResponse } from "next/server";
 import { BODEGAS, INV_CICLICOS_DRIVE_ID, getBodega, type Bodega } from "@/lib/bodegas";
-import { detectarPlantilla, parseHojaConteo, parsePeriodo, periodoPorFechas } from "@/lib/conteos/parse";
+import {
+  detectarPlantilla,
+  diaMesDeNombre,
+  fechasDeHojas,
+  parseHojaConteo,
+  parsePeriodo,
+  periodoDeFecha,
+  periodoPorFechas,
+} from "@/lib/conteos/parse";
 import { downloadWorkbook, listExcelFiles, type Cell, type DriveFile } from "@/lib/graph/excel";
 import { createAdminClient } from "@/lib/supabase/server";
 
 const BATCH_SIZE = 1000;
 // Subir este número cuando cambie la forma de leer los Excel (lib/conteos/parse.ts): los archivos leídos
 // con una versión anterior se vuelven a sincronizar aunque no hayan cambiado en SharePoint.
-const VERSION_LECTOR = 2; // 2: une todas las columnas de comentarios
+// 2: une todas las columnas de comentarios
+// 3: columnas "Comentario", "DOC" y "Valor unidad"; hojas con fecha (MP-02)
+const VERSION_LECTOR = 3;
 // Margen antes del límite de la función: lo que no alcance se sincroniza en la siguiente ejecución.
 const PRESUPUESTO_MS = 240_000;
 
@@ -21,6 +31,7 @@ interface Unidad {
   nombre: string;
   hoja: string;
   values: Cell[][];
+  fecha?: string; // fecha de conteo tomada del nombre de la hoja (bodegas con hojasPorFecha)
 }
 
 // Hojas de conteo a sincronizar de un libro descargado.
@@ -45,6 +56,19 @@ function elegirHojas(bodega: Bodega, archivo: DriveFile, libro: Awaited<ReturnTy
       const ajuste = (c: typeof a) => (c.det!.anotaAjuste ? 0 : 1);
       return pref(a) - pref(b) || a.det!.plantilla.localeCompare(b.det!.plantilla) || ajuste(a) - ajuste(b);
     });
+  if (bodega.hojasPorFecha) {
+    // Cada hoja con fecha en el nombre es un conteo; el año se deduce del orden de las hojas.
+    const conFecha = candidatas
+      .map((c) => ({ ...c, diaMes: diaMesDeNombre(c.hoja) }))
+      .filter((c): c is typeof c & { diaMes: { dia: number; mes: number } } => c.diaMes !== null)
+      .sort((a, b) => libro.hojas.indexOf(a.hoja) - libro.hojas.indexOf(b.hoja));
+    if (conFecha.length > 0) {
+      const fechas = fechasDeHojas(conFecha.map((c) => c.diaMes), archivo.lastModifiedDateTime);
+      return conFecha
+        .map((c, i) => ({ archivoId: `${archivo.id}#${c.hoja}`, nombre: archivo.path, hoja: c.hoja, values: c.values, fecha: fechas[i] }))
+        .filter((u) => Number(u.fecha.slice(0, 4)) === bodega.anio);
+    }
+  }
   if (bodega.todasLasHojas) {
     return candidatas.map((c) => ({ archivoId: `${archivo.id}#${c.hoja}`, nombre: archivo.path, hoja: c.hoja, values: c.values }));
   }
@@ -71,11 +95,17 @@ async function reemplazarUnidad(db: Db, bodega: Bodega, archivo: DriveFile, unid
     bodega: bodega.codigo,
     ubicacion: bodega.ubicacion?.(archivo.path) ?? "",
   };
-  let periodo = parsePeriodo(bodega.fuente === "libro-anual" ? unidad.hoja : archivo.path, bodega.anio);
+  let periodo = unidad.fecha
+    ? periodoDeFecha(unidad.fecha)
+    : parsePeriodo(bodega.fuente === "libro-anual" ? unidad.hoja : archivo.path, bodega.anio);
 
   let parsed;
   try {
-    parsed = parseHojaConteo(unidad.values, { ...ctx, periodoInicio: periodo?.periodoInicio ?? `${bodega.anio}-01-01` });
+    parsed = parseHojaConteo(unidad.values, {
+      ...ctx,
+      periodoInicio: periodo?.periodoInicio ?? `${bodega.anio}-01-01`,
+      fechaConteo: unidad.fecha,
+    });
     if (!periodo) {
       periodo = periodoPorFechas(parsed.filas.map((f) => f.fecha_conteo));
       if (!periodo) return { ...base, estado: "omitido: no se reconoce el mes (ni en el nombre ni en las fechas)" };

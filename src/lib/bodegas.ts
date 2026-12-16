@@ -32,6 +32,10 @@ interface BodegaCarpeta extends BodegaBase {
   carpetas: Carpeta[];
   hojaPreferida?: RegExp;
   todasLasHojas?: boolean;
+  // Libros con una hoja por fecha de conteo y sin año ("27 ENE", "30 SEP", "30 NOVI"): cada hoja con fecha es
+  // un conteo de ese día. Ver fechasDeHojas en lib/conteos/parse.ts. Si un archivo no tiene hojas con fecha
+  // se lee como los demás.
+  hojasPorFecha?: boolean;
 }
 
 // Un solo Excel con una hoja por mes o por fecha de conteo ("INVENTARIO JUL 2026", "Agosto 31").
@@ -84,11 +88,20 @@ export const BODEGAS: Bodega[] = [
     bodegasSap: ["MP-01", "MP-11"],
     conceptosAjuste: AJUSTE,
     fuente: "carpeta",
-    carpetas: [{ id: "01AIPA37RSDI6LKWTMLFH3DEZOOGY3OAZT", profundidad: 0 }], // MP-01 MP-11 Almacen/Almacen 2026
+    carpetas: [
+      { id: "01AIPA37RSDI6LKWTMLFH3DEZOOGY3OAZT", profundidad: 0 }, // MP-01 MP-11 Almacen/Almacen 2026
+      { id: "01AIPA37UMM3RFAY6G7VD2MYMJCGMVPXXT", profundidad: 0 }, // General 2026/MP-01,-CT-01,MP-11 (noviembre)
+    ],
     anio: ANIO,
     hojaPreferida: HOJA_CONTEO,
   },
-  bodegaMensual("MP-02", "Importaciones / mercancía en tránsito", null),
+  {
+    // "MP-02 Importaciones.xlsx" tiene una hoja por conteo desde 2025 ("31 JUL" … "27 ENE" … "30 NOVI");
+    // el de octubre de 2026 está en General 2026/MP-02 ("Inventario con corte del 22-10").
+    ...bodegaMensual("MP-02", "Importaciones / mercancía en tránsito", "01AIPA37WEJVPA2EG7NBAZ7EVPA6VQI3AD"),
+    excluir: /Acta de entrega|^INV MP-02\.xlsx$/i, // INV MP-02.xlsx: conteo de 2025
+    hojasPorFecha: true,
+  },
   planta("MP-03", "Planta Fibra de vidrio", "01AIPA37SFHT4RGCFC7FHKWZ6RR2PM3W65"),
   planta("MP-04", "Planta Muebles", "01AIPA37QK7YDCE5235BC3INMWPEJWDQBZ"),
   planta("MP-05", "Superficies", "01AIPA37R67Y2BV7ZHLZG365YX3AUNGUOM"),

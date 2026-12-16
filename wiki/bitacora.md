@@ -1,0 +1,62 @@
+# Bitácora
+
+Una entrada por cambio o hallazgo, la más reciente arriba.
+
+---
+
+## 2026-12-16 · MP-01 seguía sin noviembre
+
+- Causa: el código nuevo ya estaba, pero el archivo de noviembre no se había sincronizado (en la base
+  MP-01 tenía de enero a octubre y diciembre).
+- Prueba `sync-conteos?bodega=MP-01&dry=1` contra la app local: lee
+  `INVENTARIO NOVIEMBRE MP-01 ALMACEN 2026 -.xlsx` como Noviembre, 1.523 filas.
+- Se corrió `sync-conteos?bodega=MP-01` y `?bodega=MP-02` (con autorización del usuario). En la base:
+  MP-01 de enero a diciembre (noviembre 1.523 filas); MP-02 enero, febrero, marzo y mayo a noviembre;
+  el mes de enero falso de MP-02 desapareció.
+- Las demás bodegas se releen con el cron diario cuando el código esté desplegado en Vercel.
+
+---
+
+## 2026-12-16 · Totales sobrante/faltante, noviembre de MP-01, meses de MP-02 y fechas de SAP en MP-04
+
+**Solicitud:** totales de sobrante y faltante (positivos y negativos) en "Ajustes del conteo vs ajustes en
+SAP" para todas las bodegas; noviembre faltante en MP-01; MP-02 solo mostraba enero; revisar si los
+ajustes de SAP de MP-04 quedan con la fecha correcta.
+
+### Cambios
+
+| Tema | Qué se hizo | Archivos |
+| --- | --- | --- |
+| Totales (todas las bodegas) | El pie de la tabla de ajustes ahora tiene tres filas: **Total sobrante (+)**, **Total faltante (−)** y **Total neto**, para Diferencia, Diferencia valorizada, Cantidad ajustada SAP y Valor ajustado SAP. | `src/components/bodega/tablas.tsx` |
+| MP-01 noviembre | El Excel de noviembre está en `General 2026/MP-01,-CT-01,MP-11` (carpeta del enlace compartido). Se agregó esa carpeta a MP-01. | `src/lib/bodegas.ts` |
+| MP-02 meses | Causa: MP-02 solo leía `General 2026/MP-02/INVENTARIO MP-02.xlsx` (octubre); como ni el archivo ni la hoja dicen el mes en palabras y la plantilla B no trae fechas, se guardaba como **enero**. Ahora se lee también `MP-02 Importaciones.xlsx` con una hoja por conteo, y la fecha se toma del nombre de la hoja (año deducido del orden de las hojas). | `src/lib/bodegas.ts`, `src/lib/conteos/parse.ts`, `src/app/api/cron/sync-conteos/route.ts` |
+| Columnas del Excel | El lector reconoce además "Comentario" (singular), "DOC" y "Valor unidad". Se subió `VERSION_LECTOR` a 3, así que la siguiente sincronización relee todos los archivos (puede tomar más de una ejecución del cron). | `src/lib/conteos/parse.ts`, `sync-conteos/route.ts` |
+
+Verificación: prueba del lector contra los Excel descargados de SharePoint. MP-02 queda con conteos del
+27-ene, 26-feb, 27-mar, 28-may, 24-jun, 30-jul, 31-ago, 30-sep, 22-oct y 30-nov de 2026; las hojas de
+2025 se descartan. TypeScript y ESLint sin errores.
+
+### Hallazgo: fechas de SAP en MP-04 (no es zona horaria)
+
+- La fecha de los movimientos se guarda tal cual la entrega SAP (fecha del documento, tipo `date`, sin
+  conversión de zona horaria). Un desfase horario de Colombia (UTC−5) no puede mover una fecha de
+  medianoche al día siguiente.
+- En MP-04 (agosto a noviembre), de los artículos marcados AJUSTE SI: 129 se ajustaron en SAP el mismo día
+  del conteo, **248 al día siguiente**, 36 tres días después (fin de semana) y 95 no tienen ajuste en SAP
+  a ±10 días. Ejemplo: conteo del 22-oct, SAI 101475 del 23-oct.
+- Como el comparativo usa el mismo rango para el Excel y para SAP, un artículo contado el 21 que se
+  ajustó en SAP el 22 aparece como "Pendiente" hasta que el rango incluye el 22.
+
+### Hallazgo: SAP no se sincroniza desde el 9 de noviembre
+
+- El último movimiento cargado es del **7-nov-2026** (sincronizado el 9-nov). La URL configurada en
+  `API_SAP_URL` (túnel `trycloudflare.com`) ya no existe (error ENOTFOUND).
+- Mientras no se actualice, ningún tablero muestra ajustes de SAP posteriores al 7-nov.
+- Pendiente: URL nueva del túnel → actualizar en Vercel → recuperar del 2026-11-08 a hoy con
+  `sync-movimientos?desde=2026-11-08&hasta=<hoy>`. Ver [operación](operacion.md).
+
+### Pendiente
+
+- Desplegar los cambios y correr `sync-conteos` (MP-01 y MP-02 primero).
+- Decidir si el comparativo debe buscar el ajuste de SAP unos días después del rango (tolerancia) para
+  no marcar "Pendiente" lo que se ajustó al día siguiente.

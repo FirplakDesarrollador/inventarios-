@@ -27,6 +27,47 @@ export function parsePeriodo(nombre: string, anioPorDefecto?: number) {
   return { periodo, periodoInicio: `${anio}-${String(meses[0] + 1).padStart(2, "0")}-01` };
 }
 
+// Día y mes del nombre de una hoja con fecha de conteo, sin año: "27 ENE", "29 AGOST", "30 NOVI",
+// "Inv a 28 octubre", "Inventario con corte del 22-10". Devuelve null si el nombre no trae fecha.
+export function diaMesDeNombre(nombre: string): { dia: number; mes: number } | null {
+  const upper = nombre.normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase();
+  const valido = (dia: number, mes: number) => (dia >= 1 && dia <= 31 && mes >= 1 && mes <= 12 ? { dia, mes } : null);
+
+  const conPalabra = upper.match(/\b(\d{1,2})\s*(?:DE\s+)?([A-Z]{3,})/);
+  if (conPalabra) {
+    const palabra = conPalabra[2];
+    const mes = MESES.findIndex((m) => m.startsWith(palabra));
+    if (mes >= 0) return valido(Number(conPalabra[1]), mes + 1);
+  }
+  const numerica = upper.match(/\b(\d{1,2})\s*[-/.]\s*(\d{1,2})\b/);
+  return numerica ? valido(Number(numerica[1]), Number(numerica[2])) : null;
+}
+
+// Año de cada hoja con fecha de un libro que acumula conteos de varios años sin decirlo ("31 OCT", "30 NOV",
+// "27 ENE"…). Las hojas van en orden cronológico: la última es del año de la última modificación del archivo
+// (o del anterior si su fecha aún no llega) y, hacia atrás, cada vez que la fecha "sube" se cambia de año.
+// Devuelve la fecha AAAA-MM-DD de cada hoja, en el mismo orden.
+export function fechasDeHojas(hojas: { dia: number; mes: number }[], modificado: string): string[] {
+  const clave = (h: { dia: number; mes: number }) => h.mes * 100 + h.dia;
+  const iso = (anio: number, h: { dia: number; mes: number }) =>
+    `${anio}-${String(h.mes).padStart(2, "0")}-${String(h.dia).padStart(2, "0")}`;
+  const fechas: string[] = new Array(hojas.length);
+  let anio = Number(modificado.slice(0, 4));
+  for (let i = hojas.length - 1; i >= 0; i--) {
+    if (i === hojas.length - 1) {
+      if (iso(anio, hojas[i]) > modificado.slice(0, 10)) anio--;
+    } else if (clave(hojas[i]) > clave(hojas[i + 1])) {
+      anio--;
+    }
+    fechas[i] = iso(anio, hojas[i]);
+  }
+  return fechas;
+}
+
+export function periodoDeFecha(fecha: string) {
+  return parsePeriodo(`${MESES[Number(fecha.slice(5, 7)) - 1]} ${fecha.slice(0, 4)}`);
+}
+
 function finDeMes(periodoInicio: string) {
   const [anio, mes] = periodoInicio.split("-").map(Number);
   return new Date(Date.UTC(anio, mes, 0)).toISOString().slice(0, 10);
@@ -48,7 +89,7 @@ const COLUMNAS = {
   fecha: ["fecha (x)"],
   dia: ["dia"], // plantilla B de Moldes: día del mes en que se contó
   teorico: ["stock teorico", "cantidad acumulada", "cantidad teorica", "cantidad"],
-  costo: ["costo unitario", "valor uni", "valor unitario", "valor unid"],
+  costo: ["costo unitario", "valor uni", "valor unitario", "valor unid", "valor unidad"],
   valorAcumulado: ["valor acumulado"],
   sobrante: ["sobrante (entrada)"],
   sobranteVal: ["sobrante valorizado"],
@@ -61,13 +102,13 @@ const COLUMNAS = {
   ajustar: ["ajustar", "ajuste"],
   concepto: ["concepto"],
   bodega: ["bodega"],
-  doc: ["#doc", "# doc", "# entrada"],
+  doc: ["#doc", "# doc", "# entrada", "doc"],
 } as const;
 
 type Col = keyof typeof COLUMNAS;
 
 // Columnas de comentarios: cada plantilla usa una o varias; se leen todas y se unen.
-const COMENTARIOS = ["observacion", "observaciones", "comentarios adicionales", "comentarios", "observaciones negociacion"];
+const COMENTARIOS = ["observacion", "observaciones", "comentarios adicionales", "comentarios", "comentario", "observaciones negociacion"];
 
 function num(value: Cell): number | null {
   if (typeof value === "number") return Number.isFinite(value) ? value : null;
@@ -134,7 +175,7 @@ export function periodoPorFechas(fechas: (string | null)[]) {
 
 export function parseHojaConteo(
   values: Cell[][],
-  ctx: { archivoId: string; bodega: string; ubicacion: string; periodoInicio: string },
+  ctx: { archivoId: string; bodega: string; ubicacion: string; periodoInicio: string; fechaConteo?: string },
 ) {
   const det = detectarPlantilla(values);
   if (!det) throw new Error("La hoja no tiene la estructura de conteo");
@@ -185,9 +226,12 @@ export function parseHojaConteo(
       : fechaPorDefecto;
   }
 
-  // Plantilla B: no trae fecha; se usa la columna "Dia" si existe, o el fin de mes del archivo.
+  // Plantilla B: no trae fecha; se usa la columna "Dia" si existe, la fecha del nombre de la hoja
+  // (libros con una hoja por conteo, p. ej. "27 ENE") o el fin de mes del archivo.
   function fechaPorDia(row: Cell[]) {
-    return diaDelPeriodo(num(at(row, idx.dia)) ?? 0);
+    const dia = num(at(row, idx.dia));
+    if (dia == null && ctx.fechaConteo) return ctx.fechaConteo;
+    return diaDelPeriodo(dia ?? 0);
   }
 
   const porItem = new Map<string, ReturnType<typeof toRow>>();
