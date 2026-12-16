@@ -8,23 +8,21 @@ Con la app corriendo (local: `npm run dev`, puerto 3010; o la URL de Vercel) y e
 $h = @{ Authorization = "Bearer $env:CRON_SECRET" }
 # Conteos de una bodega (relee solo lo cambiado; ?forzar=1 relee todo; ?dry=1 no escribe)
 Invoke-RestMethod -Headers $h "http://localhost:3010/api/cron/sync-conteos?bodega=MP-02"
-# Movimientos de SAP de un rango (máximo un mes por tramo; la ruta parte el rango sola)
+# Movimientos de SAP de un rango (máximo 400 días)
 Invoke-RestMethod -Headers $h "http://localhost:3010/api/cron/sync-movimientos?desde=2026-11-01&hasta=2026-11-30"
 ```
 
-## La URL del túnel de SAP cambió
+## Los movimientos de SAP no llegan
 
-La API de SAP se publica con un túnel "quick" de Cloudflare (`*.trycloudflare.com`). Cada vez que se
-reinicia `cloudflared` la URL cambia y la sincronización de movimientos falla en silencio (el cron
-devuelve error y no se cargan movimientos).
+Cadena: SAP → SP `sp_Actualizar_Informe_movimientos_mercancia` (job "BI - Movimientos mercancía incremental",
+cada hora de 5:30 a 20:30) → `Planos_Symphony.dbo.Informe_movimientos_mercancia` → Reporting API
+(`/api/v1/movimientos-mercancia`) → cron `sync-movimientos` → Supabase.
 
-1. Pedir la URL nueva a quien administra el servidor de la API.
-2. Actualizar `API_SAP_URL` en Vercel (Settings › Environment Variables) y en `.env.local`; volver a
-   desplegar.
+1. La respuesta del cron trae `cargado_en_api`: hora de la última carga del job. Si es vieja, el problema
+   está en SQL Server: revisar `SELECT TOP (5) * FROM dbo.Cargas_Log WHERE Proceso = N'Informe_movimientos_mercancia' ORDER BY Inicio DESC;`.
+2. Si el cron responde 401/5xx de la Reporting API, revisar `REPORTING_API_URL` y `REPORTING_API_TOKEN` en
+   Vercel (son las mismas de Estados Financieros).
 3. Recuperar los días perdidos con `sync-movimientos?desde=…&hasta=…` (el cron normal solo trae 7 días).
-
-Recomendación pendiente: un túnel con nombre fijo (named tunnel) evita que la URL cambie.
-
 ## Agregar una carpeta o archivo nuevo de una bodega
 
 1. Obtener el id de la carpeta en Graph (un enlace de SharePoint se resuelve con
