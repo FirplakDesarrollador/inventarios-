@@ -4,6 +4,19 @@ Una entrada por cambio o hallazgo, la más reciente arriba.
 
 ---
 
+## 2026-12-16 · Recuperación de movimientos de SAP (octubre a hoy)
+
+- El SQL quedó instalado en Planos_Symphony, la ruta en la Reporting API y las variables en Vercel; la rama
+  Milton se unió a main.
+- Comparación de octubre antes de recargar: Supabase tenía 81.982 líneas y la API 84.365. Faltaba todo el
+  **20-oct** (203 entradas, 2.180 salidas: ese día el cron no cargó), y la API vieja redondeaba cantidad y
+  total a 1 decimal (diferencias de hasta 0,05 por línea). Bodega y artículo coincidían en todas.
+- Se corrió `sync-movimientos` (app local con el código de main, misma base de Supabase): 2026-10-01 a
+  2026-10-31 → 84.365 líneas; 2026-11-01 a 2026-12-16 → 117.341 líneas; sin errores.
+- Después de la carga, octubre cuadra línea por línea con SAP: mismas 84.365 líneas, cantidades y totales
+  (−430.403.575).
+
+---
 ## 2026-12-16 · SAP por la Reporting API (como Estados Financieros)
 
 **Solicitud:** dejar de usar la API FastAPI del túnel de Cloudflare (caída desde el 9-nov) y traer los
@@ -22,10 +35,7 @@ Verificación: TypeScript y ESLint sin errores en la app; la API compila y la ru
 
 ### Pendiente
 
-- Ejecutar el SQL en Planos_Symphony (primera carga completa, validación, jobs, permiso).
-- Instalar el ZIP en el servidor de la API y reiniciar el servicio.
-- Poner `REPORTING_API_URL` y `REPORTING_API_TOKEN` en Vercel, desplegar y correr
-  `sync-movimientos?desde=2026-11-08&hasta=<hoy>` para llenar el hueco.
+Hecho el mismo día (ver la entrada de arriba).
 
 ---
 ## 2026-12-16 · MP-01 seguía sin noviembre
