@@ -4,6 +4,26 @@ Una entrada por cambio o hallazgo, la más reciente arriba.
 
 ---
 
+## 2026-12-22 · Costo total del almacén en SAP: la Reporting API no lo trae
+
+**Solicitud:** revisar con la Reporting API el costo total de MP-01 y MP-11 en SAP (informe de auditoría
+de stocks al 30-nov-2026: $ 3.225.673.144,92).
+
+- La app solo usa `GET /api/v1/movimientos-mercancia`: entradas (OIGN) y salidas (OIGE) de mercancía. No
+  incluye compras, traslados, producción ni ventas, así que con eso no se puede reconstruir el stock.
+- Rutas probadas (solo lectura): `stock`, `stocks`, `inventario(s)`, `inventario-valorizado`,
+  `saldos-inventario`, `existencias`, `auditoria-stocks`, `kardex` → 404. La API no publica su lista de
+  rutas (`openapi.json`, `docs` → 404) y el código del repo reporting-api no está en este equipo.
+- `GET /api/v1/balance?anio=2026&mes=11` sí existe, pero es el balance **por cuenta contable**, no por
+  bodega: cuenta 14 Inventarios $ 7.694.876.665,30; 1405 Materias primas $ 4.585.996.066,50. Ninguna
+  cuenta es igual al valor de MP-01 + MP-11.
+- Para la tarjeta "Costo total SAP" hace falta una tabla nueva en Planos_Symphony y su ruta en la Reporting
+  API (mismo patrón que movimientos-mercancia): valor del stock por bodega a una fecha, como el informe de
+  auditoría de stocks (suma de OINM por bodega hasta la fecha de corte, o OITW para el stock actual). La
+  instala el desarrollador; la app no lee SAP directamente.
+
+---
+
 ## 2026-12-22 · Tarjeta de costo total en MP-01
 
 **Solicitud:** en el tablero de MP-01 (MP-01 y MP-11), la suma del costo total y la del costo total de
