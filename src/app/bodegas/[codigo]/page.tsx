@@ -12,6 +12,7 @@ import { getBodega, getSeguimiento } from "@/lib/bodegas";
 import {
   getComparativoAjustes,
   getConteoArticulos,
+  getCostoTotal,
   getDiferenciasSinAjuste,
   getResumenMensual,
 } from "@/lib/data/conteos";
@@ -105,10 +106,11 @@ async function Tablero({ params, searchParams }: PageProps<"/bodegas/[codigo]">)
   const hasta = `${mes.slice(0, 8)}${String(diaHasta).padStart(2, "0")}`;
   const q = typeof sp.q === "string" ? sp.q.trim().toLowerCase() : "";
 
-  const [comparativo, diferencias, articulos] = await Promise.all([
+  const [comparativo, diferencias, articulos, costoTotal] = await Promise.all([
     getComparativoAjustes(bodega, desde, hasta),
     getDiferenciasSinAjuste(bodega.codigo, desde, hasta),
     getConteoArticulos(bodega.codigo, desde, hasta),
+    bodega.tarjetasCostoTotal ? getCostoTotal(bodega.codigo, desde, hasta) : undefined,
   ]);
 
   const ajustes = comparativo.filter(coincide(q));
@@ -133,6 +135,7 @@ async function Tablero({ params, searchParams }: PageProps<"/bodegas/[codigo]">)
           faltanteSinAjuste={diferencias.faltantes.reduce((s, f) => s + f.valorizado, 0)}
           diferenciaAjustada={conExcel.reduce((s, f) => s + (f.diferenciaValorizada ?? 0), 0)}
           valorSap={conExcel.reduce((s, f) => s + (f.valorSap ?? 0), 0)}
+          costoTotal={costoTotal}
         />
       </div>
 

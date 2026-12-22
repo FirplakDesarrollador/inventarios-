@@ -159,6 +159,31 @@ export async function getDiferenciasSinAjuste(bodega: string, desde: string, has
   return { sobrantes, faltantes, comentados };
 }
 
+// Costo total de los artículos contados en el rango: Σ stock teórico × costo unitario del Excel, que es
+// la columna "Costo total" de la plantilla A. Se suman todas las filas (el total de la celda AL1 del Excel
+// de noviembre de MP-01 es SUBTOTAL(9,AL4:AL1431) y deja por fuera las filas siguientes).
+export async function getCostoTotal(bodega: string, desde: string, hasta: string) {
+  const supabase = await createClient();
+  const PAGE = 1000;
+  let total = 0;
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabase
+      .schema("Inventarios")
+      .from("conteos_vigentes")
+      .select("stock_teorico, costo_unitario")
+      .eq("bodega", bodega)
+      .gte("fecha_conteo", desde)
+      .lte("fecha_conteo", hasta)
+      .order("item_code")
+      .order("fecha_conteo")
+      .range(from, from + PAGE - 1);
+    if (error) throw new Error(`conteos_vigentes: ${error.message}`);
+    for (const r of data) total += (Number(r.stock_teorico) || 0) * (Number(r.costo_unitario) || 0);
+    if (data.length < PAGE) break;
+  }
+  return total;
+}
+
 // Artículos contados en el rango (con y sin diferencia), para el indicador de exactitud.
 export async function getConteoArticulos(bodega: string, desde: string, hasta: string) {
   const supabase = await createClient();
