@@ -4,6 +4,57 @@ Una entrada por cambio o hallazgo, la más reciente arriba.
 
 ---
 
+## 2026-12-22 · Costo total del almacén en SAP: la Reporting API no lo trae
+
+**Solicitud:** revisar con la Reporting API el costo total de MP-01 y MP-11 en SAP (informe de auditoría
+de stocks al 30-nov-2026: $ 3.225.673.144,92).
+
+- La app solo usa `GET /api/v1/movimientos-mercancia`: entradas (OIGN) y salidas (OIGE) de mercancía. No
+  incluye compras, traslados, producción ni ventas, así que con eso no se puede reconstruir el stock.
+- Rutas probadas (solo lectura): `stock`, `stocks`, `inventario(s)`, `inventario-valorizado`,
+  `saldos-inventario`, `existencias`, `auditoria-stocks`, `kardex` → 404. La API no publica su lista de
+  rutas (`openapi.json`, `docs` → 404) y el código del repo reporting-api no está en este equipo.
+- `GET /api/v1/balance?anio=2026&mes=11` sí existe, pero es el balance **por cuenta contable**, no por
+  bodega: cuenta 14 Inventarios $ 7.694.876.665,30; 1405 Materias primas $ 4.585.996.066,50. Ninguna
+  cuenta es igual al valor de MP-01 + MP-11.
+- Para la tarjeta "Costo total SAP" hace falta una tabla nueva en Planos_Symphony y su ruta en la Reporting
+  API (mismo patrón que movimientos-mercancia): valor del stock por bodega a una fecha, como el informe de
+  auditoría de stocks (suma de OINM por bodega hasta la fecha de corte, o OITW para el stock actual). La
+  instala el desarrollador; la app no lee SAP directamente.
+
+---
+
+## 2026-12-22 · Tarjeta de costo total en MP-01
+
+**Solicitud:** en el tablero de MP-01 (MP-01 y MP-11), la suma del costo total y la del costo total de
+SAP, en tarjetas como las de los indicadores. Primero se hizo con conteo definitivo × costo; el usuario
+pidió usar el **stock teórico**.
+
+- **Costo total** = Σ stock teórico × costo unitario del Excel (= columna "Costo total", fórmula `AK*AJ`),
+  sobre `conteos_vigentes` en el mes y rango de días del filtro. Se quitó la tarjeta del conteo.
+- Solo en MP-01 (`tarjetasCostoTotal: true` en `src/lib/bodegas.ts`).
+- Archivos: `src/lib/data/conteos.ts` (`getCostoTotal`), `src/components/bodega/indicadores.tsx`,
+  `src/app/bodegas/[codigo]/page.tsx`, `src/lib/bodegas.ts`.
+- Verificación: noviembre 2026 → **$ 3.835.408.086** (1.520 artículos). TypeScript y ESLint sin errores.
+
+### Hallazgo: el total del Excel de noviembre de MP-01 está corto
+
+- La celda AL1 de "Inventario BD" muestra $ 3.738.124.850,93 con `SUBTOTAL(9,AL4:AL1431)`, pero la hoja
+  llega a la fila 1523: las filas 1432-1523 suman **$ 97.283.235** y quedan por fuera. La app suma todas
+  ($ 3.835.408.086). Hay que extender la fórmula en el Excel.
+
+### Pendiente: costo total SAP
+
+- El usuario compara con el "Informe de auditoría de stocks" de SAP (MP-01, MP-11, 01/11 a 30/11/2026):
+  valor acumulado **$ 3.225.673.144,92**. Es el stock de toda la bodega valorizado al costo de SAP al
+  corte, no solo los artículos contados ni a la fecha de cada conteo; por eso no coincide con el Excel.
+- Ese dato no está en la base ni en el Excel (la hoja "Hoja1" tiene fotos diarias del stock de MP-01, de
+  $ 3.620 a $ 3.866 millones). Para la tarjeta "Costo total SAP" hace falta una consulta en SAP
+  que devuelva el valor acumulado por bodega a una fecha (equivalente al informe de auditoría de stocks).
+  Ahora SAP llega por la Reporting API (Planos_Symphony), así que sería una tabla o ruta nueva ahí.
+
+---
+
 ## 2026-12-16 · Recuperación de movimientos de SAP (octubre a hoy)
 
 - El SQL quedó instalado en Planos_Symphony, la ruta en la Reporting API y las variables en Vercel; la rama
@@ -38,6 +89,7 @@ Verificación: TypeScript y ESLint sin errores en la app; la API compila y la ru
 Hecho el mismo día (ver la entrada de arriba).
 
 ---
+
 ## 2026-12-16 · MP-01 seguía sin noviembre
 
 - Causa: el código nuevo ya estaba, pero el archivo de noviembre no se había sincronizado (en la base

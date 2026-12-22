@@ -23,6 +23,8 @@ interface BodegaBase {
   excluir?: RegExp; // archivos que no son conteos (cronogramas, auditorías diarias…)
   // Tableros que agrupan disponible y exhibición: separa los conteos de cada una según la ruta.
   ubicacion?: (ruta: string) => string;
+  // Muestra las tarjetas "Costo total del conteo" y "Costo total SAP" en el tablero.
+  tarjetasCostoTotal?: boolean;
 }
 
 // Excel sueltos en una o varias carpetas. De cada archivo se toma la hoja de conteo (la preferida o la
@@ -94,6 +96,7 @@ export const BODEGAS: Bodega[] = [
     ],
     anio: ANIO,
     hojaPreferida: HOJA_CONTEO,
+    tarjetasCostoTotal: true,
   },
   {
     // "MP-02 Importaciones.xlsx" tiene una hoja por conteo desde 2025 ("31 JUL" … "27 ENE" … "30 NOVI");

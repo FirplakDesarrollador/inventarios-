@@ -7,6 +7,7 @@ interface IndicadoresProps {
   faltanteSinAjuste: number;
   diferenciaAjustada: number;
   valorSap: number;
+  costoTotal?: number; // solo en los tableros con tarjetasCostoTotal (MP-01)
 }
 
 export function Tile({ titulo, valor, detalle }: { titulo: string; valor: string; detalle: string }) {
@@ -37,6 +38,13 @@ export function Indicadores(p: IndicadoresProps) {
         valor={fmtPesos(variacion)}
         detalle={`Excel ${fmtPesos(p.diferenciaAjustada)} · SAP ${fmtPesos(p.valorSap)}`}
       />
+      {p.costoTotal !== undefined && (
+        <Tile
+          titulo="Costo total"
+          valor={fmtPesos(p.costoTotal)}
+          detalle="Stock teórico × costo unitario (columna Costo total del Excel)"
+        />
+      )}
     </div>
   );
 }

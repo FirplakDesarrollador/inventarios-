@@ -47,3 +47,5 @@ Ambas piden el encabezado `Authorization: Bearer <CRON_SECRET>`.
 - `/bodegas/[codigo]` — tablero de una bodega: filtros (mes y rango de días), indicadores, **Ajustes del
   conteo vs ajustes en SAP**, sobrantes y faltantes sin ajustar, artículos con comentarios y tendencia del
   año. PT-04 y PT-07 muestran su bitácora (no tienen conteo).
+  - MP-01 muestra además la tarjeta **Costo total** (stock teórico × costo unitario), activada con
+    `tarjetasCostoTotal` en `src/lib/bodegas.ts`.
